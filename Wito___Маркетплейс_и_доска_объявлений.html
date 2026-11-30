@@ -1,0 +1,1592 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Wito — Современная доска объявлений</title>
+  <!-- Подключение Tailwind CSS для адаптивного дизайна -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Подключение клиентской библиотеки Supabase (готово к активации после ввода ключей) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Шрифт Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Плавная прокрутка и скрытие полосы прокрутки для горизонтальных фильтров */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    /* Безопасные отступы для iPhone с вырезом */
+    body {
+      padding-bottom: env(safe-area-inset-bottom);
+      -webkit-tap-highlight-color: transparent;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased selection:bg-brand-100 selection:text-brand-700">
+
+  <!-- ===================================================================== -->
+  <!-- КОНТЕЙНЕР УВЕДОМЛЕНИЙ (ТОСТЫ ВМЕСТО ALERT)                            -->
+  <!-- ===================================================================== -->
+  <div id="toast-container" class="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- ШАПКА САЙТА (HEADER)                                                  -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-16 gap-3">
+        <!-- Логотип Wito -->
+        <button onclick="switchMainView('feed')" class="flex items-center gap-2.5 shrink-0 focus:outline-none group">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 to-violet-500 flex items-center justify-center text-white font-extrabold text-xl shadow-md shadow-brand-500/25 group-hover:scale-105 transition-transform">
+            W
+          </div>
+          <div class="flex flex-col text-left">
+            <span class="text-xl font-extrabold tracking-tight text-slate-900 leading-none">Wito</span>
+            <span class="text-[10px] font-medium text-slate-400 tracking-wider uppercase mt-0.5">Маркетплейс</span>
+          </div>
+        </button>
+
+        <!-- Строка поиска (Десктоп и планшеты) -->
+        <div class="hidden md:flex flex-1 max-w-xl mx-4">
+          <div class="relative w-full">
+            <input
+              type="text"
+              id="search-input-desktop"
+              oninput="handleSearch(this.value)"
+              placeholder="Поиск товаров, авто, услуг и недвижимости..."
+              class="w-full pl-10 pr-4 py-2.5 bg-slate-100 border border-transparent focus:border-brand-500 focus:bg-white rounded-xl text-sm transition-all outline-none"
+            />
+            <svg class="w-5 h-5 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+        </div>
+
+        <!-- Действия в шапке -->
+        <div class="flex items-center gap-2 sm:gap-3">
+          <!-- Кнопка Чата (Десктоп) -->
+          <button onclick="switchMainView('chat')" class="hidden sm:flex relative p-2.5 rounded-xl text-slate-600 hover:bg-slate-100 transition-colors" title="Сообщения">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+            </svg>
+            <span id="chat-badge-desktop" class="hidden absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-rose-500 rounded-full ring-2 ring-white"></span>
+          </button>
+
+          <!-- Кнопка "+ Подать объявление" -->
+          <button onclick="openCreateAdModal()" class="flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-[0.98] text-white text-sm font-semibold shadow-sm shadow-brand-600/20 transition-all">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
+            </svg>
+            <span class="hidden sm:inline">Подать объявление</span>
+            <span class="sm:hidden">Подать</span>
+          </button>
+
+          <!-- Кнопка Профиля / Входа -->
+          <button onclick="handleProfileClick()" id="header-profile-btn" class="flex items-center gap-2 p-1.5 sm:px-3 sm:py-2 rounded-xl border border-slate-200 hover:border-slate-300 bg-white text-sm font-medium text-slate-700 transition-all">
+            <div id="header-avatar" class="w-7 h-7 rounded-lg bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600">
+              ?
+            </div>
+            <span id="header-username" class="hidden sm:inline max-w-[110px] truncate">Войти</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Строка поиска для мобильных устройств -->
+      <div class="md:hidden pb-3">
+        <div class="relative w-full">
+          <input
+            type="text"
+            id="search-input-mobile"
+            oninput="handleSearch(this.value)"
+            placeholder="Поиск на Wito..."
+            class="w-full pl-9 pr-4 py-2 bg-slate-100 border border-transparent focus:border-brand-500 focus:bg-white rounded-xl text-sm transition-all outline-none"
+          />
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- Панель фильтрации по категориям (отображается только в ленте) -->
+    <div id="categories-bar" class="border-t border-slate-100 bg-white">
+      <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <div id="category-list" class="flex items-center gap-2 py-2.5 overflow-x-auto no-scrollbar">
+          <!-- Категории рендерятся через JS -->
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- ОСНОВНОЙ КОНТЕНТ ПРИЛОЖЕНИЯ                                           -->
+  <!-- ===================================================================== -->
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 pb-24 sm:pb-10">
+
+    <!-- Индикатор режима базы данных (Supabase или Демо localStorage) -->
+    <div id="db-status-banner" class="mb-4 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200/80 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+        <span><strong>Локальный режим (демо):</strong> данные сохраняются в памяти браузера. Для облачной работы вставьте ключи Supabase в код файла.</span>
+      </div>
+      <button onclick="resetDemoData()" class="underline font-semibold hover:text-amber-950">Сбросить демо-данные</button>
+    </div>
+
+    <!-- 1. ЭКРАН ЛЕНТЫ ОБЪЯВЛЕНИЙ -->
+    <section id="view-feed" class="space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 id="feed-title" class="text-xl sm:text-2xl font-bold text-slate-900">Свежие объявления</h1>
+          <p id="feed-subtitle" class="text-xs sm:text-sm text-slate-500 mt-0.5">Проверенные предложения рядом с вами</p>
+        </div>
+        <select id="city-filter" onchange="renderFeed()" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-medium text-slate-700 outline-none focus:border-brand-500">
+          <option value="ALL">Все города</option>
+          <option value="Москва">Москва</option>
+          <option value="Санкт-Петербург">Санкт-Петербург</option>
+          <option value="Казань">Казань</option>
+          <option value="Екатеринбург">Екатеринбург</option>
+          <option value="Новосибирск">Новосибирск</option>
+        </select>
+      </div>
+
+      <!-- Сетка карточек объявлений -->
+      <div id="ads-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+        <!-- Карточки рендерятся динамически -->
+      </div>
+
+      <!-- Заглушка, если ничего не найдено -->
+      <div id="empty-feed" class="hidden py-16 text-center bg-white rounded-2xl border border-slate-200/80">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <h3 class="text-base font-semibold text-slate-900">Объявлений не найдено</h3>
+        <p class="text-sm text-slate-500 mt-1 max-w-sm mx-auto">Попробуйте изменить поисковый запрос, выбрать другую категорию или разместите своё объявление первым.</p>
+        <button onclick="openCreateAdModal()" class="mt-4 px-4 py-2 rounded-xl bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700 transition">
+          + Подать объявление
+        </button>
+      </div>
+    </section>
+
+    <!-- 2. ЭКРАН МЕССЕНДЖЕРА / ЧАТА -->
+    <section id="view-chat" class="hidden">
+      <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden h-[calc(100vh-195px)] sm:h-[640px] flex flex-col md:flex-row">
+        <!-- Левая колонка: Список диалогов и вкладки Покупки / Продажи -->
+        <div id="chat-sidebar" class="w-full md:w-80 lg:w-96 border-r border-slate-200 flex flex-col h-full">
+          <div class="p-4 border-b border-slate-100">
+            <h2 class="text-lg font-bold text-slate-900 mb-3">Сообщения</h2>
+            <!-- Переключатель вкладок чата: Покупки / Продажи -->
+            <div class="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl">
+              <button onclick="switchChatTab('buying')" id="chat-tab-buying" class="py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold bg-white text-slate-900 shadow-sm transition-all">
+                Покупки
+              </button>
+              <button onclick="switchChatTab('selling')" id="chat-tab-selling" class="py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition-all">
+                Продажи
+              </button>
+            </div>
+          </div>
+
+          <!-- Список диалогов -->
+          <div id="chat-threads-list" class="flex-1 overflow-y-auto divide-y divide-slate-100">
+            <!-- Рендерится через JS -->
+          </div>
+        </div>
+
+        <!-- Правая колонка: Окно активной переписки -->
+        <div id="chat-window" class="hidden md:flex flex-1 flex-col h-full bg-slate-50/50">
+          <!-- Заглушка, когда диалог не выбран -->
+          <div id="chat-empty-state" class="flex-1 flex flex-col items-center justify-center p-6 text-center">
+            <div class="w-16 h-16 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mb-3">
+              <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+              </svg>
+            </div>
+            <h3 class="text-base font-bold text-slate-900">Выберите диалог</h3>
+            <p class="text-sm text-slate-500 mt-1 max-w-xs">Здесь отображается переписка с привязкой к конкретному товару или услуге.</p>
+          </div>
+
+          <!-- Активный диалог -->
+          <div id="chat-active-pane" class="hidden flex-1 flex flex-col h-full">
+            <!-- Шапка диалога с карточкой товара -->
+            <div class="p-3 sm:p-4 bg-white border-b border-slate-200 flex items-center gap-3">
+              <button onclick="closeMobileChatPane()" class="md:hidden p-2 -ml-2 rounded-xl text-slate-600 hover:bg-slate-100">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+                </svg>
+              </button>
+              <img id="chat-ad-img" src="" alt="Товар" class="w-11 h-11 rounded-xl object-cover bg-slate-100 shrink-0" />
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                  <span id="chat-partner-name" class="text-sm font-bold text-slate-900 truncate">Собеседник</span>
+                  <span id="chat-partner-verified" class="hidden text-brand-600" title="Проверенный профиль">
+                    <svg class="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"/></svg>
+                  </span>
+                </div>
+                <div class="flex items-center gap-2 text-xs text-slate-500 truncate">
+                  <span id="chat-ad-title" class="truncate font-medium text-slate-700">Название товара</span>
+                  <span>•</span>
+                  <span id="chat-ad-price" class="font-bold text-brand-600 shrink-0">0 ₽</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- История сообщений -->
+            <div id="chat-messages-box" class="flex-1 overflow-y-auto p-4 space-y-3">
+              <!-- Сообщения рендерятся через JS -->
+            </div>
+
+            <!-- Форма отправки сообщения -->
+            <form onsubmit="sendChatMessage(event)" class="p-3 bg-white border-t border-slate-200 flex items-center gap-2">
+              <input
+                type="text"
+                id="chat-message-input"
+                placeholder="Напишите сообщение..."
+                required
+                class="flex-1 px-4 py-2.5 bg-slate-100 rounded-xl text-sm outline-none focus:bg-white focus:ring-2 focus:ring-brand-500/30 transition-all"
+              />
+              <button type="submit" class="p-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition-all shrink-0" title="Отправить">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                </svg>
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. ЭКРАН ЛИЧНОГО КАБИНЕТА И АДМИН-ПАНЕЛИ -->
+    <section id="view-profile" class="hidden space-y-6">
+      <!-- Карточка профиля пользователя -->
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-center gap-4">
+            <div id="profile-avatar-large" class="w-16 h-16 rounded-2xl bg-gradient-to-br from-brand-500 to-indigo-600 text-white flex items-center justify-center text-2xl font-bold shadow-md">
+              А
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 id="profile-name-display" class="text-xl font-bold text-slate-900">Имя пользователя</h2>
+                <span id="profile-verified-badge" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 20 20"><path d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"/></svg>
+                  Верифицирован
+                </span>
+                <span id="profile-unverified-badge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
+                  Базовый аккаунт
+                </span>
+              </div>
+              <p id="profile-email-display" class="text-sm text-slate-500 mt-0.5">user@example.com</p>
+            </div>
+          </div>
+
+          <!-- Переключатель режима Администратора и кнопка выхода -->
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/70 cursor-pointer transition select-none">
+              <input type="checkbox" id="admin-mode-toggle" onchange="toggleAdminMode(this.checked)" class="w-4 h-4 rounded text-brand-600 focus:ring-brand-500" />
+              <span class="text-xs sm:text-sm font-semibold text-slate-800">Режим администратора</span>
+            </label>
+            <button onclick="logoutUser()" class="px-3.5 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs sm:text-sm font-semibold transition">
+              Выйти
+            </button>
+          </div>
+        </div>
+
+        <!-- Вкладки личного кабинета -->
+        <div class="flex items-center gap-2 mt-6 pt-4 border-t border-slate-100 overflow-x-auto no-scrollbar">
+          <button onclick="switchProfileTab('active')" id="prof-tab-active" class="px-4 py-2 rounded-xl text-sm font-semibold bg-brand-600 text-white transition">
+            Активные объявления
+          </button>
+          <button onclick="switchProfileTab('archive')" id="prof-tab-archive" class="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+            Архив
+          </button>
+          <button onclick="switchProfileTab('favorites')" id="prof-tab-favorites" class="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+            Избранное
+          </button>
+          <button onclick="switchProfileTab('admin')" id="prof-tab-admin" class="hidden px-4 py-2 rounded-xl text-sm font-semibold bg-amber-100 text-amber-900 hover:bg-amber-200 transition flex items-center gap-1.5">
+            <span>🛡️ Админ-панель</span>
+            <span id="admin-pending-count" class="px-1.5 py-0.2 bg-amber-600 text-white text-xs rounded-full">0</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Контент вкладок личного кабинета (Активные / Архив / Избранное) -->
+      <div id="profile-ads-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- Карточки рендерятся динамически -->
+      </div>
+
+      <!-- Встроенная Админ-панель -->
+      <div id="admin-panel-container" class="hidden space-y-6">
+        <!-- Блок 1: Модерация объявлений -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-lg font-bold text-slate-900">Модерация объявлений</h3>
+              <p class="text-xs text-slate-500">Проверяйте новые объявления перед публикацией в общей ленте</p>
+            </div>
+          </div>
+          <div id="admin-moderation-list" class="space-y-3">
+            <!-- Список объявлений на модерации -->
+          </div>
+        </div>
+
+        <!-- Блок 2: Управление верификацией пользователей -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <div class="mb-4">
+            <h3 class="text-lg font-bold text-slate-900">Верификация продавцов</h3>
+            <p class="text-xs text-slate-500">Выдавайте или снимайте синюю галочку проверенного пользователя</p>
+          </div>
+          <div id="admin-users-list" class="divide-y divide-slate-100">
+            <!-- Список пользователей -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- НИЖНЯЯ НАВИГАЦИЯ ДЛЯ МОБИЛЬНЫХ УСТРОЙСТВ (IPHONE / ANDROID)           -->
+  <!-- ===================================================================== -->
+  <nav class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 flex items-center justify-around py-2 px-2">
+    <button onclick="switchMainView('feed')" id="mob-nav-feed" class="flex flex-col items-center gap-0.5 text-brand-600 px-3 py-1">
+      <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+      </svg>
+      <span class="text-[10px] font-semibold">Главная</span>
+    </button>
+
+    <button onclick="openCreateAdModal()" class="flex flex-col items-center gap-0.5 text-slate-500 px-3 py-1">
+      <div class="w-7 h-7 rounded-lg bg-brand-600 text-white flex items-center justify-center shadow-sm">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
+        </svg>
+      </div>
+      <span class="text-[10px] font-semibold">Подать</span>
+    </button>
+
+    <button onclick="switchMainView('chat')" id="mob-nav-chat" class="relative flex flex-col items-center gap-0.5 text-slate-500 px-3 py-1">
+      <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+      </svg>
+      <span id="chat-badge-mobile" class="hidden absolute top-1 right-3 w-2 h-2 bg-rose-500 rounded-full"></span>
+      <span class="text-[10px] font-semibold">Чаты</span>
+    </button>
+
+    <button onclick="handleProfileClick()" id="mob-nav-profile" class="flex flex-col items-center gap-0.5 text-slate-500 px-3 py-1">
+      <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+      </svg>
+      <span class="text-[10px] font-semibold">Профиль</span>
+    </button>
+  </nav>
+
+  <!-- ===================================================================== -->
+  <!-- МОДАЛЬНОЕ ОКНО: АВТОРИЗАЦИЯ / РЕГИСТРАЦИЯ                             -->
+  <!-- ===================================================================== -->
+  <div id="auth-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative">
+      <button onclick="closeModal('auth-modal')" class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+
+      <div class="flex items-center gap-2.5 mb-5">
+        <div class="w-9 h-9 rounded-xl bg-brand-600 text-white font-extrabold flex items-center justify-center">W</div>
+        <h3 class="text-xl font-bold text-slate-900">Вход в Wito</h3>
+      </div>
+
+      <form onsubmit="handleAuthSubmit(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Ваше имя (отображается в объявлениях)</label>
+          <input type="text" id="auth-name" required placeholder="Например: Алексей Смирнов" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:border-brand-500 outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Электронная почта</label>
+          <input type="email" id="auth-email" required placeholder="alexey@mail.ru" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:border-brand-500 outline-none" />
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-md shadow-brand-600/20 transition">
+          Продолжить
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- МОДАЛЬНОЕ ОКНО: ПОДАЧА НОВОГО ОБЪЯВЛЕНИЯ                              -->
+  <!-- ===================================================================== -->
+  <div id="create-ad-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-100 relative">
+      <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
+        <h3 class="text-lg sm:text-xl font-bold text-slate-900">Новое объявление</h3>
+        <button onclick="closeModal('create-ad-modal')" class="p-2 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form onsubmit="handleCreateAdSubmit(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Название товара или услуги *</label>
+          <input type="text" id="ad-title" required placeholder="Например: iPhone 15 Pro Max 256 ГБ" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:border-brand-500 outline-none" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Категория *</label>
+            <select id="ad-category" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:border-brand-500 outline-none">
+              <option value="Авто">Авто</option>
+              <option value="Недвижимость">Недвижимость</option>
+              <option value="Электроника" selected>Электроника</option>
+              <option value="Услуги">Услуги</option>
+              <option value="Работа">Работа</option>
+              <option value="Личные вещи">Личные вещи</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Цена (₽) *</label>
+            <input type="number" id="ad-price" required min="0" placeholder="85000" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:border-brand-500 outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Город *</label>
+          <select id="ad-city" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:border-brand-500 outline-none">
+            <option value="Москва">Москва</option>
+            <option value="Санкт-Петербург">Санкт-Петербург</option>
+            <option value="Казань">Казань</option>
+            <option value="Екатеринбург">Екатеринбург</option>
+            <option value="Новосибирск">Новосибирск</option>
+          </select>
+        </div>
+
+        <!-- Выбор или ссылка на фотографию -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Фотография товара (выберите готовую или вставьте ссылку)</label>
+          <input type="url" id="ad-image-url" placeholder="https://images.unsplash.com/..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:border-brand-500 outline-none mb-2" />
+          <div class="flex items-center gap-2 overflow-x-auto pb-1">
+            <button type="button" onclick="selectPresetPhoto('https://images.unsplash.com/photo-1695048133142-1a20484d2569?auto=format&fit=crop&w=800&q=80')" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700">📱 Смартфон</button>
+            <button type="button" onclick="selectPresetPhoto('https://images.unsplash.com/photo-1555215695-3004980ad54e?auto=format&fit=crop&w=800&q=80')" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700">🚗 Автомобиль</button>
+            <button type="button" onclick="selectPresetPhoto('https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80')" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700">🏠 Квартира</button>
+            <button type="button" onclick="selectPresetPhoto('https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80')" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700">⌚ Часы</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Описание *</label>
+          <textarea id="ad-description" rows="3" required placeholder="Опишите состояние, комплектацию и условия сделки..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:border-brand-500 outline-none resize-none"></textarea>
+        </div>
+
+        <!-- Переключатель автопродления -->
+        <div class="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+          <div>
+            <p class="text-sm font-semibold text-slate-900">Автопродление публикации</p>
+            <p class="text-xs text-slate-500">Объявление будет автоматически продлеваться каждые 30 дней</p>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="ad-autorenew" checked class="sr-only peer">
+            <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-600"></div>
+          </label>
+        </div>
+
+        <button type="submit" class="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-md shadow-brand-600/20 transition">
+          Опубликовать объявление
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- МОДАЛЬНОЕ ОКНО: ПРОСМОТР КАРТОЧКИ ОБЪЯВЛЕНИЯ                          -->
+  <!-- ===================================================================== -->
+  <div id="ad-detail-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-100 relative">
+      <button onclick="closeModal('ad-detail-modal')" class="absolute top-3 right-3 z-10 p-2 rounded-full bg-white/90 text-slate-700 shadow-md hover:bg-white">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+
+      <div id="ad-detail-content">
+        <!-- Заполняется динамически -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- ЛОГИКА ПРИЛОЖЕНИЯ И ИНТЕГРАЦИЯ С SUPABASE / LOCALSTORAGE              -->
+  <!-- ===================================================================== -->
+  <script>
+    /**
+     * =========================================================================
+     * НАСТРОЙКА ПОДКЛЮЧЕНИЯ К ОБЛАЧНОЙ БАЗЕ ДАННЫХ SUPABASE
+     * =========================================================================
+     * Чтобы перевести Wito из локального демо-режима в полноценный облачный режим:
+     * 1. Создайте проект на https://supabase.com
+     * 2. Перейдите в Project Settings -> API
+     * 3. Скопируйте Project URL и anon public key и вставьте их ниже вместо пустых строк.
+     */
+    const SUPABASE_URL = '';      // Например: 'https://xyzcompany.supabase.co'
+    const SUPABASE_ANON_KEY = ''; // Например: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
+
+    // Инициализация клиента Supabase, если ключи указаны
+    let supabaseClient = null;
+    if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) {
+      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      document.getElementById('db-status-banner').classList.add('hidden');
+    }
+
+    // Список доступных категорий
+    const CATEGORIES = [
+      { id: 'Все', label: 'Все категории', icon: '🔥' },
+      { id: 'Авто', label: 'Авто', icon: '🚗' },
+      { id: 'Недвижимость', label: 'Недвижимость', icon: '🏢' },
+      { id: 'Электроника', label: 'Электроника', icon: '📱' },
+      { id: 'Услуги', label: 'Услуги', icon: '🛠️' },
+      { id: 'Работа', label: 'Работа', icon: '💼' },
+      { id: 'Личные вещи', label: 'Личные вещи', icon: '👕' },
+    ];
+
+    // Ключи хранения данных в localStorage (демо-база)
+    const STORAGE_KEYS = {
+      USER: 'wito_current_user_v1',
+      USERS: 'wito_users_v1',
+      ADS: 'wito_ads_v1',
+      FAVORITES: 'wito_favorites_v1',
+      CHATS: 'wito_chats_v1',
+    };
+
+    // Глобальное состояние приложения
+    let state = {
+      currentView: 'feed',       // 'feed' | 'chat' | 'profile'
+      selectedCategory: 'Все',
+      searchQuery: '',
+      currentUser: null,
+      users: [],
+      ads: [],
+      favorites: [],
+      chats: [],
+      activeChatTab: 'buying',   // 'buying' | 'selling'
+      activeThreadId: null,
+      profileTab: 'active',      // 'active' | 'archive' | 'favorites' | 'admin'
+      isAdminMode: false,
+    };
+
+    // Стартовые демонстрационные данные
+    const SEED_USERS = [
+      { id: 'u1', name: 'Дмитрий Волков', email: 'dmitry@wito.ru', verified: true },
+      { id: 'u2', name: 'Елена Соколова', email: 'elena@wito.ru', verified: true },
+      { id: 'u3', name: 'Максим Орлов', email: 'maxim@wito.ru', verified: false },
+    ];
+
+    const SEED_ADS = [
+      {
+        id: 'ad1',
+        title: 'BMW 3 серии 320d xDrive M-пакет',
+        category: 'Авто',
+        price: 3450000,
+        city: 'Москва',
+        date: 'Сегодня, 14:20',
+        image: 'https://images.unsplash.com/photo-1555215695-3004980ad54e?auto=format&fit=crop&w=800&q=80',
+        description: 'Отличное техническое состояние, родной пробег, полное обслуживание у официального дилера. Два комплекта резины на дисках.',
+        sellerId: 'u1',
+        status: 'active', // 'active' | 'pending' | 'archived'
+        autoRenew: true,
+      },
+      {
+        id: 'ad2',
+        title: 'Apple MacBook Pro 14 M3 Pro 18/512 ГБ',
+        category: 'Электроника',
+        price: 189000,
+        city: 'Санкт-Петербург',
+        date: 'Сегодня, 12:05',
+        image: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=800&q=80',
+        description: 'Новый, запечатанный ноутбук. Официальная гарантия 1 год. Возможна проверка при встрече в центре города.',
+        sellerId: 'u2',
+        status: 'active',
+        autoRenew: true,
+      },
+      {
+        id: 'ad3',
+        title: '2-комнатная квартира, 64 м², дизайнерский ремонт',
+        category: 'Недвижимость',
+        price: 16800000,
+        city: 'Казань',
+        date: 'Вчера, 19:40',
+        image: 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80',
+        description: 'Светлая просторная квартира в современном жилом комплексе. Вся встроенная техника и мебель остаются новому владельцу.',
+        sellerId: 'u1',
+        status: 'active',
+        autoRenew: false,
+      },
+      {
+        id: 'ad4',
+        title: 'Профессиональный ремонт квартир под ключ',
+        category: 'Услуги',
+        price: 12000,
+        city: 'Москва',
+        date: 'Вчера, 16:15',
+        image: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80',
+        description: 'Бригада мастеров с опытом более 10 лет. Работаем по договору, фиксированная смета, помощь в закупке материалов со скидкой.',
+        sellerId: 'u3',
+        status: 'active',
+        autoRenew: true,
+      },
+      {
+        id: 'ad5',
+        title: 'iPhone 15 Pro 256 ГБ Титановый синий',
+        category: 'Электроника',
+        price: 94000,
+        city: 'Екатеринбург',
+        date: 'Сегодня, 10:10',
+        image: 'https://images.unsplash.com/photo-1695048133142-1a20484d2569?auto=format&fit=crop&w=800&q=80',
+        description: 'Состояние идеальное, аккумулятор 99%, полный комплект с коробкой и чеком. Носился исключительно в чехле и защитном стекле.',
+        sellerId: 'u2',
+        status: 'pending', // Ожидает одобрения в админке
+        autoRenew: true,
+      }
+    ];
+
+    // =========================================================================
+    // ИНИЦИАЛИЗАЦИЯ И ЗАГРУЗКА ДАННЫХ
+    // =========================================================================
+    function initApp() {
+      try {
+        const savedUsers = localStorage.getItem(STORAGE_KEYS.USERS);
+        const savedAds = localStorage.getItem(STORAGE_KEYS.ADS);
+        const savedFavs = localStorage.getItem(STORAGE_KEYS.FAVORITES);
+        const savedChats = localStorage.getItem(STORAGE_KEYS.CHATS);
+        const savedCurrentUser = localStorage.getItem(STORAGE_KEYS.USER);
+
+        state.users = savedUsers ? JSON.parse(savedUsers) : [...SEED_USERS];
+        state.ads = savedAds ? JSON.parse(savedAds) : [...SEED_ADS];
+        state.favorites = savedFavs ? JSON.parse(savedFavs) : ['ad2'];
+        state.chats = savedChats ? JSON.parse(savedChats) : [];
+        state.currentUser = savedCurrentUser ? JSON.parse(savedCurrentUser) : null;
+
+        saveAllToStorage();
+        renderCategories();
+        updateAuthUI();
+        renderFeed();
+      } catch (err) {
+        console.error('Ошибка инициализации Wito:', err);
+        showToast('Произошла ошибка при загрузке данных', 'error');
+      }
+    }
+
+    function saveAllToStorage() {
+      localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(state.users));
+      localStorage.setItem(STORAGE_KEYS.ADS, JSON.stringify(state.ads));
+      localStorage.setItem(STORAGE_KEYS.FAVORITES, JSON.stringify(state.favorites));
+      localStorage.setItem(STORAGE_KEYS.CHATS, JSON.stringify(state.chats));
+      if (state.currentUser) {
+        localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(state.currentUser));
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.USER);
+      }
+    }
+
+    function resetDemoData() {
+      localStorage.removeItem(STORAGE_KEYS.USERS);
+      localStorage.removeItem(STORAGE_KEYS.ADS);
+      localStorage.removeItem(STORAGE_KEYS.FAVORITES);
+      localStorage.removeItem(STORAGE_KEYS.CHATS);
+      initApp();
+      showToast('Демо-данные успешно восстановлены', 'success');
+    }
+
+    // =========================================================================
+    // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ (ФОРМАТИРОВАНИЕ, УВЕДОМЛЕНИЯ, МОДАЛКИ)
+    // =========================================================================
+    function formatPrice(price) {
+      return new Intl.NumberFormat('ru-RU').format(price) + ' ₽';
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-slate-900 text-white',
+      };
+      toast.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center justify-between gap-3 pointer-events-auto transition-all duration-300 transform translate-y-0 opacity-100`;
+      toast.innerHTML = `
+        <span>${message}</span>
+        <button onclick="this.parentElement.remove()" class="text-white/80 hover:text-white font-bold">✕</button>
+      `;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+
+    function openModal(id) {
+      document.getElementById(id).classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+      document.body.style.overflow = '';
+    }
+
+    function getSellerById(sellerId) {
+      return state.users.find(u => u.id === sellerId) || { id: sellerId, name: 'Пользователь Wito', verified: false };
+    }
+
+    // =========================================================================
+    // НАВИГАЦИЯ МЕЖДУ ЭКРАНАМИ (ЛЕНТА / ЧАТ / ПРОФИЛЬ)
+    // =========================================================================
+    function switchMainView(viewName) {
+      if ((viewName === 'chat' || viewName === 'profile') && !state.currentUser) {
+        openModal('auth-modal');
+        showToast('Войдите в аккаунт, чтобы открыть этот раздел', 'info');
+        return;
+      }
+
+      state.currentView = viewName;
+
+      // Скрываем все секции
+      document.getElementById('view-feed').classList.add('hidden');
+      document.getElementById('view-chat').classList.add('hidden');
+      document.getElementById('view-profile').classList.add('hidden');
+
+      // Показываем панель категорий только в ленте
+      const catBar = document.getElementById('categories-bar');
+      if (viewName === 'feed') {
+        catBar.classList.remove('hidden');
+      } else {
+        catBar.classList.add('hidden');
+      }
+
+      // Обновляем нижнюю мобильную навигацию
+      ['feed', 'chat', 'profile'].forEach(tab => {
+        const btn = document.getElementById(`mob-nav-${tab}`);
+        if (btn) {
+          btn.classList.toggle('text-brand-600', tab === viewName);
+          btn.classList.toggle('text-slate-500', tab !== viewName);
+        }
+      });
+
+      // Показываем выбранный экран
+      document.getElementById(`view-${viewName}`).classList.remove('hidden');
+
+      if (viewName === 'feed') renderFeed();
+      if (viewName === 'chat') renderChatView();
+      if (viewName === 'profile') renderProfileView();
+    }
+
+    // =========================================================================
+    // АВТОРИЗАЦИЯ И ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ
+    // =========================================================================
+    function handleProfileClick() {
+      if (!state.currentUser) {
+        openModal('auth-modal');
+      } else {
+        switchMainView('profile');
+      }
+    }
+
+    async function handleAuthSubmit(event) {
+      event.preventDefault();
+      const name = document.getElementById('auth-name').value.trim();
+      const email = document.getElementById('auth-email').value.trim().toLowerCase();
+
+      if (!name || !email) return;
+
+      // Если подключен Supabase — здесь выполняется вход через Supabase Auth
+      if (supabaseClient) {
+        try {
+          const { data, error } = await supabaseClient.auth.signInWithOtp({ email });
+          if (error) throw error;
+          showToast('Ссылка для входа отправлена на почту!', 'success');
+        } catch (err) {
+          showToast('Ошибка Supabase Auth: ' + err.message, 'error');
+        }
+      }
+
+      // Поиск или создание пользователя в локальной базе
+      let user = state.users.find(u => u.email === email);
+      if (!user) {
+        user = {
+          id: 'u_' + Date.now(),
+          name,
+          email,
+          verified: false,
+        };
+        state.users.push(user);
+      } else {
+        user.name = name;
+      }
+
+      state.currentUser = user;
+      saveAllToStorage();
+      updateAuthUI();
+      closeModal('auth-modal');
+      showToast(`Добро пожаловать на Wito, ${user.name}!`, 'success');
+      renderFeed();
+    }
+
+    function logoutUser() {
+      state.currentUser = null;
+      state.isAdminMode = false;
+      saveAllToStorage();
+      updateAuthUI();
+      switchMainView('feed');
+      showToast('Вы вышли из аккаунта', 'info');
+    }
+
+    function updateAuthUI() {
+      const avatarEl = document.getElementById('header-avatar');
+      const nameEl = document.getElementById('header-username');
+
+      if (state.currentUser) {
+        // Синхронизируем актуальный статус верификации из общего списка пользователей
+        const freshUser = state.users.find(u => u.id === state.currentUser.id);
+        if (freshUser) state.currentUser = freshUser;
+
+        avatarEl.textContent = state.currentUser.name.charAt(0).toUpperCase();
+        avatarEl.className = 'w-7 h-7 rounded-lg bg-brand-600 text-white flex items-center justify-center text-xs font-bold';
+        nameEl.textContent = state.currentUser.name;
+      } else {
+        avatarEl.textContent = '?';
+        avatarEl.className = 'w-7 h-7 rounded-lg bg-slate-200 text-slate-600 flex items-center justify-center text-xs font-bold';
+        nameEl.textContent = 'Войти';
+      }
+    }
+
+    // =========================================================================
+    // КАТЕГОРИИ, ПОИСК И ЛЕНТА ОБЪЯВЛЕНИЙ
+    // =========================================================================
+    function renderCategories() {
+      const container = document.getElementById('category-list');
+      container.innerHTML = CATEGORIES.map(cat => {
+        const isActive = state.selectedCategory === cat.id;
+        return `
+          <button
+            onclick="selectCategory('${cat.id}')"
+            class="shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+              isActive
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
+            }"
+          >
+            <span>${cat.icon}</span>
+            <span>${cat.label}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectCategory(categoryId) {
+      state.selectedCategory = categoryId;
+      renderCategories();
+      renderFeed();
+    }
+
+    function handleSearch(query) {
+      state.searchQuery = query.trim().toLowerCase();
+      document.getElementById('search-input-desktop').value = query;
+      document.getElementById('search-input-mobile').value = query;
+      if (state.currentView !== 'feed') {
+        switchMainView('feed');
+      } else {
+        renderFeed();
+      }
+    }
+
+    function toggleFavorite(adId, event) {
+      if (event) event.stopPropagation();
+      const idx = state.favorites.indexOf(adId);
+      if (idx === -1) {
+        state.favorites.push(adId);
+        showToast('Добавлено в избранное', 'success');
+      } else {
+        state.favorites.splice(idx, 1);
+        showToast('Удалено из избранного', 'info');
+      }
+      saveAllToStorage();
+      if (state.currentView === 'feed') renderFeed();
+      if (state.currentView === 'profile') renderProfileView();
+    }
+
+    function renderFeed() {
+      const grid = document.getElementById('ads-grid');
+      const emptyBox = document.getElementById('empty-feed');
+      const selectedCity = document.getElementById('city-filter').value;
+
+      // Показываем только одобренные ('active') объявления
+      const filteredAds = state.ads.filter(ad => {
+        if (ad.status !== 'active') return false;
+        if (state.selectedCategory !== 'Все' && ad.category !== state.selectedCategory) return false;
+        if (selectedCity !== 'ALL' && ad.city !== selectedCity) return false;
+        if (state.searchQuery) {
+          const haystack = `${ad.title} ${ad.description} ${ad.city} ${ad.category}`.toLowerCase();
+          if (!haystack.includes(state.searchQuery)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('feed-title').textContent =
+        state.selectedCategory === 'Все' ? 'Свежие объявления' : state.selectedCategory;
+      document.getElementById('feed-subtitle').textContent =
+        `Найдено предложений: ${filteredAds.length}`;
+
+      if (filteredAds.length === 0) {
+        grid.innerHTML = '';
+        emptyBox.classList.remove('hidden');
+        return;
+      }
+
+      emptyBox.classList.add('hidden');
+      grid.innerHTML = filteredAds.map(ad => createAdCardHTML(ad)).join('');
+    }
+
+    function createAdCardHTML(ad) {
+      const seller = getSellerById(ad.sellerId);
+      const isFav = state.favorites.includes(ad.id);
+      const fallbackImg = `https://placehold.co/600x400/e2e8f0/475569?text=${encodeURIComponent(ad.category)}`;
+
+      return `
+        <article onclick="openAdDetail('${ad.id}')" class="group bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-xs hover:shadow-md hover:border-slate-300 transition-all flex flex-col cursor-pointer">
+          <!-- Изображение товара -->
+          <div class="relative aspect-[4/3] bg-slate-100 overflow-hidden">
+            <img
+              src="${ad.image || fallbackImg}"
+              onerror="this.onerror=null;this.src='${fallbackImg}';"
+              alt="${ad.title}"
+              class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            />
+            <span class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-slate-900/75 backdrop-blur-xs text-white text-[11px] font-semibold">
+              ${ad.category}
+            </span>
+            <!-- Кнопка Избранное -->
+            <button
+              onclick="toggleFavorite('${ad.id}', event)"
+              class="absolute top-2.5 right-2.5 w-9 h-9 rounded-xl bg-white/90 backdrop-blur-xs flex items-center justify-center shadow-sm hover:scale-105 transition"
+              title="${isFav ? 'Убрать из избранного' : 'В избранное'}"
+            >
+              <svg class="w-5 h-5 ${isFav ? 'text-rose-500 fill-current' : 'text-slate-600'}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Информация о товаре -->
+          <div class="p-4 flex-1 flex flex-col justify-between">
+            <div>
+              <div class="text-lg sm:text-xl font-extrabold text-slate-900">${formatPrice(ad.price)}</div>
+              <h3 class="text-sm sm:text-base font-semibold text-slate-800 line-clamp-2 mt-1 group-hover:text-brand-600 transition-colors">
+                ${ad.title}
+              </h3>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-slate-100 space-y-3">
+              <!-- Продавец и верификация -->
+              <div class="flex items-center justify-between text-xs text-slate-500">
+                <div class="flex items-center gap-1.5 truncate">
+                  <span class="font-medium text-slate-700 truncate">${seller.name}</span>
+                  ${
+                    seller.verified
+                      ? `<span class="text-brand-600 shrink-0" title="Проверенный продавец">
+                          <svg class="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"/></svg>
+                        </span>`
+                      : ''
+                  }
+                </div>
+                <span class="shrink-0">${ad.city}</span>
+              </div>
+
+              <!-- Дата и кнопка "Написать" -->
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] text-slate-400">${ad.date}</span>
+                <button
+                  onclick="startChatWithSeller('${ad.id}', event)"
+                  class="px-3.5 py-2 rounded-xl bg-brand-50 hover:bg-brand-600 text-brand-700 hover:text-white text-xs font-semibold transition-colors"
+                >
+                  Написать
+                </button>
+              </div>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function openAdDetail(adId) {
+      const ad = state.ads.find(a => a.id === adId);
+      if (!ad) return;
+      const seller = getSellerById(ad.sellerId);
+      const fallbackImg = `https://placehold.co/800x500/e2e8f0/475569?text=${encodeURIComponent(ad.category)}`;
+
+      document.getElementById('ad-detail-content').innerHTML = `
+        <div class="aspect-video bg-slate-100">
+          <img src="${ad.image || fallbackImg}" onerror="this.onerror=null;this.src='${fallbackImg}';" class="w-full h-full object-cover" />
+        </div>
+        <div class="p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <span class="inline-block px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 text-xs font-semibold mb-2">${ad.category}</span>
+              <h2 class="text-xl sm:text-2xl font-bold text-slate-900">${ad.title}</h2>
+              <p class="text-xs text-slate-500 mt-1">${ad.city} • Размещено: ${ad.date}</p>
+            </div>
+            <div class="text-2xl sm:text-3xl font-extrabold text-slate-900">${formatPrice(ad.price)}</div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-xl bg-brand-600 text-white font-bold flex items-center justify-center text-lg">
+                ${seller.name.charAt(0).toUpperCase()}
+              </div>
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="font-bold text-slate-900 text-sm">${seller.name}</span>
+                  ${
+                    seller.verified
+                      ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">✓ Проверен</span>`
+                      : ''
+                  }
+                </div>
+                <p class="text-xs text-slate-500">На Wito с 2026 года</p>
+              </div>
+            </div>
+            <button onclick="closeModal('ad-detail-modal'); startChatWithSeller('${ad.id}')" class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm transition">
+              Написать продавцу
+            </button>
+          </div>
+
+          <div>
+            <h4 class="text-sm font-bold text-slate-900 mb-1.5">Описание</h4>
+            <p class="text-sm text-slate-600 leading-relaxed whitespace-pre-line">${ad.description}</p>
+          </div>
+        </div>
+      `;
+      openModal('ad-detail-modal');
+    }
+
+    // =========================================================================
+    // ПОДАЧА НОВОГО ОБЪЯВЛЕНИЯ
+    // =========================================================================
+    function openCreateAdModal() {
+      if (!state.currentUser) {
+        openModal('auth-modal');
+        showToast('Сначала войдите в профиль, чтобы подать объявление', 'info');
+        return;
+      }
+      openModal('create-ad-modal');
+    }
+
+    function selectPresetPhoto(url) {
+      document.getElementById('ad-image-url').value = url;
+      showToast('Фотография выбрана', 'success');
+    }
+
+    async function handleCreateAdSubmit(event) {
+      event.preventDefault();
+      if (!state.currentUser) return;
+
+      const title = document.getElementById('ad-title').value.trim();
+      const category = document.getElementById('ad-category').value;
+      const price = Number(document.getElementById('ad-price').value);
+      const city = document.getElementById('ad-city').value;
+      const image = document.getElementById('ad-image-url').value.trim();
+      const description = document.getElementById('ad-description').value.trim();
+      const autoRenew = document.getElementById('ad-autorenew').checked;
+
+      const newAd = {
+        id: 'ad_' + Date.now(),
+        title,
+        category,
+        price,
+        city,
+        date: 'Только что',
+        image: image || `https://placehold.co/800x600/e0e7ff/4338ca?text=${encodeURIComponent(category)}`,
+        description,
+        sellerId: state.currentUser.id,
+        // Если включен режим администратора или пользователь верифицирован — публикуем сразу, иначе на модерацию
+        status: state.currentUser.verified || state.isAdminMode ? 'active' : 'pending',
+        autoRenew,
+      };
+
+      // Заготовка сохранения в облачную таблицу Supabase 'ads'
+      if (supabaseClient) {
+        try {
+          const { error } = await supabaseClient.from('ads').insert([newAd]);
+          if (error) throw error;
+        } catch (err) {
+          console.error('Ошибка записи в Supabase:', err);
+        }
+      }
+
+      state.ads.unshift(newAd);
+      saveAllToStorage();
+      event.target.reset();
+      closeModal('create-ad-modal');
+
+      if (newAd.status === 'active') {
+        showToast('Объявление успешно опубликовано в ленте!', 'success');
+        switchMainView('feed');
+      } else {
+        showToast('Объявление отправлено на модерацию! Одобрить его можно в Админ-панели профиля.', 'info');
+        switchMainView('profile');
+      }
+    }
+
+    // =========================================================================
+    // ВСТРОЕННЫЙ МЕССЕНДЖЕР / ЧАТ (ВКЛАДКИ: ПОКУПКИ И ПРОДАЖИ)
+    // =========================================================================
+    function startChatWithSeller(adId, event) {
+      if (event) event.stopPropagation();
+      if (!state.currentUser) {
+        openModal('auth-modal');
+        showToast('Войдите в аккаунт, чтобы написать продавцу', 'info');
+        return;
+      }
+
+      const ad = state.ads.find(a => a.id === adId);
+      if (!ad) return;
+
+      if (ad.sellerId === state.currentUser.id) {
+        showToast('Это ваше собственное объявление', 'info');
+        return;
+      }
+
+      // Ищем существующий диалог по этому товару между текущим покупателем и продавцом
+      let thread = state.chats.find(
+        c => c.adId === ad.id && c.buyerId === state.currentUser.id && c.sellerId === ad.sellerId
+      );
+
+      if (!thread) {
+        thread = {
+          id: 'chat_' + Date.now(),
+          adId: ad.id,
+          buyerId: state.currentUser.id,
+          sellerId: ad.sellerId,
+          messages: [
+            {
+              id: 'm_' + Date.now(),
+              senderId: ad.sellerId,
+              text: `Здравствуйте! Товар «${ad.title}» в наличии. Готов ответить на ваши вопросы.`,
+              time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
+            }
+          ]
+        };
+        state.chats.unshift(thread);
+        saveAllToStorage();
+      }
+
+      state.activeChatTab = 'buying';
+      state.activeThreadId = thread.id;
+      switchMainView('chat');
+    }
+
+    function switchChatTab(tab) {
+      state.activeChatTab = tab;
+      state.activeThreadId = null;
+
+      const buyBtn = document.getElementById('chat-tab-buying');
+      const sellBtn = document.getElementById('chat-tab-selling');
+
+      if (tab === 'buying') {
+        buyBtn.className = 'py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold bg-white text-slate-900 shadow-sm transition-all';
+        sellBtn.className = 'py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition-all';
+      } else {
+        sellBtn.className = 'py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold bg-white text-slate-900 shadow-sm transition-all';
+        buyBtn.className = 'py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition-all';
+      }
+
+      renderChatView();
+    }
+
+    function renderChatView() {
+      if (!state.currentUser) return;
+      const listEl = document.getElementById('chat-threads-list');
+
+      // Фильтруем диалоги по вкладке "Покупки" (я покупатель) или "Продажи" (я продавец)
+      const threads = state.chats.filter(c =>
+        state.activeChatTab === 'buying'
+          ? c.buyerId === state.currentUser.id
+          : c.sellerId === state.currentUser.id
+      );
+
+      if (threads.length === 0) {
+        listEl.innerHTML = `
+          <div class="p-8 text-center text-sm text-slate-500">
+            В разделе «${state.activeChatTab === 'buying' ? 'Покупки' : 'Продажи'}» пока нет диалогов.
+          </div>
+        `;
+      } else {
+        listEl.innerHTML = threads.map(thread => {
+          const ad = state.ads.find(a => a.id === thread.adId) || { title: 'Объявление удалено', price: 0, image: '' };
+          const partnerId = state.activeChatTab === 'buying' ? thread.sellerId : thread.buyerId;
+          const partner = getSellerById(partnerId);
+          const lastMsg = thread.messages[thread.messages.length - 1];
+          const isSelected = thread.id === state.activeThreadId;
+
+          return `
+            <button
+              onclick="selectChatThread('${thread.id}')"
+              class="w-full p-3.5 text-left flex items-center gap-3 hover:bg-slate-50 transition ${isSelected ? 'bg-brand-50/70' : ''}"
+            >
+              <img src="${ad.image || 'https://placehold.co/100x100/e2e8f0/475569?text=W'}" class="w-12 h-12 rounded-xl object-cover bg-slate-100 shrink-0" />
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-sm font-bold text-slate-900 truncate">${partner.name}</span>
+                  <span class="text-[11px] text-slate-400 shrink-0">${lastMsg ? lastMsg.time : ''}</span>
+                </div>
+                <p class="text-xs font-medium text-brand-600 truncate">${ad.title}</p>
+                <p class="text-xs text-slate-500 truncate mt-0.5">${lastMsg ? lastMsg.text : 'Нет сообщений'}</p>
+              </div>
+            </button>
+          `;
+        }).join('');
+      }
+
+      renderActiveChatPane();
+    }
+
+    function selectChatThread(threadId) {
+      state.activeThreadId = threadId;
+      // На мобильных устройствах скрываем список диалогов и открываем окно переписки
+      if (window.innerWidth < 768) {
+        document.getElementById('chat-sidebar').classList.add('hidden');
+        document.getElementById('chat-window').classList.remove('hidden');
+        document.getElementById('chat-window').classList.add('flex');
+      }
+      renderChatView();
+    }
+
+    function closeMobileChatPane() {
+      state.activeThreadId = null;
+      document.getElementById('chat-sidebar').classList.remove('hidden');
+      document.getElementById('chat-window').classList.add('hidden');
+      document.getElementById('chat-window').classList.remove('flex');
+    }
+
+    function renderActiveChatPane() {
+      const emptyState = document.getElementById('chat-empty-state');
+      const activePane = document.getElementById('chat-active-pane');
+
+      if (!state.activeThreadId) {
+        emptyState.classList.remove('hidden');
+        activePane.classList.add('hidden');
+        return;
+      }
+
+      const thread = state.chats.find(c => c.id === state.activeThreadId);
+      if (!thread) return;
+
+      emptyState.classList.add('hidden');
+      activePane.classList.remove('hidden');
+
+      const ad = state.ads.find(a => a.id === thread.adId) || { title: 'Товар', price: 0, image: '' };
+      const partnerId = state.activeChatTab === 'buying' ? thread.sellerId : thread.buyerId;
+      const partner = getSellerById(partnerId);
+
+      document.getElementById('chat-ad-img').src = ad.image || 'https://placehold.co/100x100/e2e8f0/475569?text=W';
+      document.getElementById('chat-partner-name').textContent = partner.name;
+      document.getElementById('chat-partner-verified').classList.toggle('hidden', !partner.verified);
+      document.getElementById('chat-ad-title').textContent = ad.title;
+      document.getElementById('chat-ad-price').textContent = formatPrice(ad.price);
+
+      const box = document.getElementById('chat-messages-box');
+      box.innerHTML = thread.messages.map(msg => {
+        const isMine = msg.senderId === state.currentUser.id;
+        return `
+          <div class="flex ${isMine ? 'justify-end' : 'justify-start'}">
+            <div class="max-w-[80%] sm:max-w-[70%] px-4 py-2.5 rounded-2xl text-sm shadow-xs ${
+              isMine
+                ? 'bg-brand-600 text-white rounded-br-sm'
+                : 'bg-white text-slate-800 border border-slate-200/80 rounded-bl-sm'
+            }">
+              <p class="leading-relaxed">${msg.text}</p>
+              <span class="block text-[10px] mt-1 text-right ${isMine ? 'text-brand-200' : 'text-slate-400'}">${msg.time}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function sendChatMessage(event) {
+      event.preventDefault();
+      const input = document.getElementById('chat-message-input');
+      const text = input.value.trim();
+      if (!text || !state.activeThreadId || !state.currentUser) return;
+
+      const thread = state.chats.find(c => c.id === state.activeThreadId);
+      if (!thread) return;
+
+      const newMessage = {
+        id: 'm_' + Date.now(),
+        senderId: state.currentUser.id,
+        text,
+        time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
+      };
+
+      thread.messages.push(newMessage);
+      input.value = '';
+      saveAllToStorage();
+      renderChatView();
+
+      // Заготовка отправки сообщения в Supabase Realtime
+      if (supabaseClient) {
+        try {
+          await supabaseClient.from('messages').insert([{
+            thread_id: thread.id,
+            sender_id: state.currentUser.id,
+            text,
+          }]);
+        } catch (err) {
+          console.error('Ошибка отправки сообщения в Supabase:', err);
+        }
+      }
+    }
+
+    // =========================================================================
+    // ЛИЧНЫЙ КАБИНЕТ (АКТИВНЫЕ / АРХИВ / ИЗБРАННОЕ) И АДМИН-ПАНЕЛЬ
+    // =========================================================================
+    function toggleAdminMode(enabled) {
+      state.isAdminMode = enabled;
+      const adminTabBtn = document.getElementById('prof-tab-admin');
+      adminTabBtn.classList.toggle('hidden', !enabled);
+
+      if (enabled) {
+        showToast('Включен режим администратора Wito', 'info');
+        switchProfileTab('admin');
+      } else {
+        switchProfileTab('active');
+      }
+    }
+
+    function switchProfileTab(tabName) {
+      state.profileTab = tabName;
+
+      ['active', 'archive', 'favorites', 'admin'].forEach(t => {
+        const btn = document.getElementById(`prof-tab-${t}`);
+        if (!btn) return;
+        if (t === tabName) {
+          btn.className = t === 'admin'
+            ? 'px-4 py-2 rounded-xl text-sm font-semibold bg-amber-500 text-white transition flex items-center gap-1.5'
+            : 'px-4 py-2 rounded-xl text-sm font-semibold bg-brand-600 text-white transition';
+        } else {
+          btn.className = t === 'admin'
+            ? `${state.isAdminMode ? 'flex' : 'hidden'} px-4 py-2 rounded-xl text-sm font-semibold bg-amber-100 text-amber-900 hover:bg-amber-200 transition items-center gap-1.5`
+            : 'px-4 py-2 rounded-xl text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition';
+        }
+      });
+
+      renderProfileView();
+    }
+
+    function renderProfileView() {
+      if (!state.currentUser) return;
+      updateAuthUI();
+
+      // Обновляем шапку профиля
+      document.getElementById('profile-avatar-large').textContent = state.currentUser.name.charAt(0).toUpperCase();
+      document.getElementById('profile-name-display').textContent = state.currentUser.name;
+      document.getElementById('profile-email-display').textContent = state.currentUser.email;
+      document.getElementById('profile-verified-badge').classList.toggle('hidden', !state.currentUser.verified);
+      document.getElementById('profile-unverified-badge').classList.toggle('hidden', state.currentUser.verified);
+
+      const pendingCount = state.ads.filter(a => a.status === 'pending').length;
+      document.getElementById('admin-pending-count').textContent = pendingCount;
+
+      const adsContainer = document.getElementById('profile-ads-container');
+      const adminContainer = document.getElementById('admin-panel-container');
+
+      if (state.profileTab === 'admin') {
+        adsContainer.classList.add('hidden');
+        adminContainer.classList.remove('hidden');
+        renderAdminPanel();
+        return;
+      }
+
+      adminContainer.classList.add('hidden');
+      adsContainer.classList.remove('hidden');
+
+      let list = [];
+      if (state.profileTab === 'active') {
+        list = state.ads.filter(a => a.sellerId === state.currentUser.id && (a.status === 'active' || a.status === 'pending'));
+      } else if (state.profileTab === 'archive') {
+        list = state.ads.filter(a => a.sellerId === state.currentUser.id && a.status === 'archived');
+      } else if (state.profileTab === 'favorites') {
+        list = state.ads.filter(a => state.favorites.includes(a.id));
+      }
+
+      if (list.length === 0) {
+        adsContainer.innerHTML = `
+          <div class="col-span-full py-12 text-center bg-white rounded-2xl border border-slate-200/80 text-sm text-slate-500">
+            В этой вкладке пока нет объявлений.
+          </div>
+        `;
+        return;
+      }
+
+      adsContainer.innerHTML = list.map(ad => {
+        const isOwner = ad.sellerId === state.currentUser.id;
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col justify-between gap-4 shadow-xs">
+            <div class="flex gap-3.5">
+              <img src="${ad.image}" class="w-20 h-20 rounded-xl object-cover bg-slate-100 shrink-0" />
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  ${ad.status === 'pending' ? '<span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-semibold">На модерации</span>' : ''}
+                  ${ad.status === 'archived' ? '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">В архиве</span>' : ''}
+                  ${ad.autoRenew && ad.status === 'active' ? '<span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-semibold">↻ Автопродление</span>' : ''}
+                </div>
+                <h4 class="font-bold text-slate-900 text-sm truncate mt-1">${ad.title}</h4>
+                <p class="font-extrabold text-brand-600 text-base mt-0.5">${formatPrice(ad.price)}</p>
+                <p class="text-xs text-slate-400 mt-0.5">${ad.city} • ${ad.date}</p>
+              </div>
+            </div>
+
+            ${
+              isOwner && state.profileTab !== 'favorites'
+                ? `<div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                    ${
+                      ad.status !== 'archived'
+                        ? `<button onclick="changeAdStatus('${ad.id}', 'archived')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">Снять с публикации</button>`
+                        : `<button onclick="changeAdStatus('${ad.id}', 'active')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">Восстановить из архива</button>`
+                    }
+                  </div>`
+                : `<div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+                    <button onclick="openAdDetail('${ad.id}')" class="text-xs font-semibold text-brand-600 hover:underline">Открыть карточку</button>
+                    <button onclick="toggleFavorite('${ad.id}')" class="text-xs font-semibold text-rose-600 hover:underline">Убрать из избранного</button>
+                  </div>`
+            }
+          </div>
+        `;
+      }).join('');
+    }
+
+    function changeAdStatus(adId, newStatus) {
+      const ad = state.ads.find(a => a.id === adId);
+      if (!ad) return;
+      ad.status = newStatus;
+      saveAllToStorage();
+      renderProfileView();
+      renderFeed();
+      showToast(
+        newStatus === 'archived'
+          ? 'Объявление перемещено в архив'
+          : newStatus === 'active'
+          ? 'Объявление опубликовано'
+          : 'Объявление отклонено',
+        'success'
+      );
+    }
+
+    // =========================================================================
+    // ФУНКЦИИ АДМИН-ПАНЕЛИ (МОДЕРАЦИЯ И ВЕРИФИКАЦИЯ)
+    // =========================================================================
+    function renderAdminPanel() {
+      const modListEl = document.getElementById('admin-moderation-list');
+      const usersListEl = document.getElementById('admin-users-list');
+
+      const pendingAds = state.ads.filter(a => a.status === 'pending');
+
+      if (pendingAds.length === 0) {
+        modListEl.innerHTML = `<p class="text-sm text-slate-500 py-4 text-center bg-slate-50 rounded-xl">Нет новых объявлений, ожидающих проверки.</p>`;
+      } else {
+        modListEl.innerHTML = pendingAds.map(ad => {
+          const seller = getSellerById(ad.sellerId);
+          return `
+            <div class="p-4 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div class="flex items-center gap-3.5">
+                <img src="${ad.image}" class="w-16 h-16 rounded-xl object-cover bg-slate-100 shrink-0" />
+                <div>
+                  <span class="text-xs font-semibold text-brand-600">${ad.category} • ${ad.city}</span>
+                  <h4 class="font-bold text-slate-900 text-sm">${ad.title} — ${formatPrice(ad.price)}</h4>
+                  <p class="text-xs text-slate-500 mt-0.5">Продавец: ${seller.name} (${seller.email})</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button onclick="changeAdStatus('${ad.id}', 'active')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+                  ✓ Одобрить
+                </button>
+                <button onclick="changeAdStatus('${ad.id}', 'archived')" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition">
+                  ✕ Отклонить
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Список пользователей для выдачи/снятия верификации
+      usersListEl.innerHTML = state.users.map(u => `
+        <div class="py-3.5 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-slate-100 font-bold text-slate-700 flex items-center justify-center">
+              ${u.name.charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-sm font-bold text-slate-900">${u.name}</span>
+                ${u.verified ? '<span class="text-brand-600 text-xs font-bold">✓ Верифицирован</span>' : ''}
+              </div>
+              <p class="text-xs text-slate-500">${u.email}</p>
+            </div>
+          </div>
+          <button
+            onclick="toggleUserVerification('${u.id}')"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
+              u.verified
+                ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                : 'bg-brand-600 hover:bg-brand-700 text-white'
+            }"
+          >
+            ${u.verified ? 'Снять галочку' : 'Выдать галочку ✓'}
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function toggleUserVerification(userId) {
+      const user = state.users.find(u => u.id === userId);
+      if (!user) return;
+      user.verified = !user.verified;
+      saveAllToStorage();
+      renderProfileView();
+      renderFeed();
+      showToast(
+        user.verified
+          ? `Пользователю ${user.name} выдана галочка верификации`
+          : `Верификация пользователя ${user.name} снята`,
+        'success'
+      );
+    }
+
+    // Запуск приложения после полной загрузки DOM
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
